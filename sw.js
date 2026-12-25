@@ -1,5 +1,5 @@
 // يخلّي التطبيق يعمل بدون نت. غيّر رقم CACHE مع كل نسخة جديدة.
-const CACHE = 'amanah-v3';
+const CACHE = 'amanah-v4';
 const FILES = ['./', './index.html', './style.css', './lang.js', './lang-more.js', './core.js', './store.js', './report.js', './app.js', './manifest.webmanifest',
   './fonts/readex-arabic.woff2', './fonts/readex-latin.woff2', './fonts/readex-latin-ext.woff2', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
