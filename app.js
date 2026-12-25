@@ -15,7 +15,9 @@ let hide = pref.get('hide') === '1', filt = { k: '', month: '', q: '' }, famQ = 
 const L = () => LANGS.find(l => l.code === lang);
 const t = k => STR[k]?.[LANGS.indexOf(L())] || MORE[lang]?.[k] || STR[k]?.[1] || k;
 const nf = n => new Intl.NumberFormat(L().loc, { maximumFractionDigits: 3 }).format(n);
-const cash = (n, sign) => { const d = Core.digits(S.org.cur), v = n / 10 ** d; return new Intl.NumberFormat(L().loc, { style: 'currency', currency: S.org.cur, minimumFractionDigits: n % 10 ** d ? d : 0, maximumFractionDigits: d, signDisplay: sign ? 'exceptZero' : 'auto' }).format(v); };
+const cash = (n, sign) => { const d = Core.digits(S.org.cur), v = n / 10 ** d, s = new Intl.NumberFormat(L().loc, { style: 'currency', currency: S.org.cur, minimumFractionDigits: n % 10 ** d ? d : 0, maximumFractionDigits: d, signDisplay: sign ? 'exceptZero' : 'auto' }).format(v);
+  // US$, € and the like would be split up by right-to-left text: keep such an amount together, left to right.
+  return L().dir === 'rtl' && !/[\u0620-\u064a\u0671-\u06d3\ufdfc]/.test(s) ? `\u200e${s.replace(/[\u200e\u200f\u061c]/g, '')}\u200e` : s; };
 const M = (n, sign) => `<bdi class="num">${esc(cash(n, sign))}</bdi>`;
 const LEVANT = /Amman|Beirut|Damascus|Baghdad|Jerusalem|Hebron|Gaza/.test(ZONE); // كانون الثاني هناك، ويناير في غيرها
 const arMonths = LEVANT ? ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'] : ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];

@@ -7,14 +7,18 @@ const Core = (() => {
 
   // Arabic, Persian, Hindi and Bengali digits to 0-9.
   const latin = s => String(s ?? '').replace(/[٠-٩۰-۹०-९০-৯]/g, d => (d.charCodeAt(0) - (d < '۰' ? 1632 : d < '०' ? 1776 : d < '০' ? 2406 : 2534)));
-  // Reads 1,5 / 1.5 / ١٫٥ / 1,250.5. Anything that isn't a plain positive number gives 0.
-  function num(x) {
-    let t = latin(x).replace(/٫/g, '.').replace(/[٬\s]/g, '');
-    if (t.includes(',')) t = t.includes('.') || /^\d{1,3}(,\d{3})+$/.test(t) ? t.replace(/,/g, '') : t.replace(',', '.');
+  // Reads 1,5 / 1.5 / ١٫٥ / 1,250.5 / 1.250,50. Anything that isn't a plain positive number gives 0.
+  // `d` is how many decimals the currency has: 50.000 is fifty thousand rupiah, but 50 dinars.
+  function num(x, d = 3) {
+    let t = latin(x).replace(/٫/g, '.').replace(/[٬\s'’]/g, '');
+    const c = t.lastIndexOf(','), p = t.lastIndexOf('.');
+    if (c >= 0 && p >= 0) t = c > p ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
+    else if (c >= 0) t = /^[1-9]\d{0,2}(,\d{3})+$/.test(t) ? t.replace(/,/g, '') : t.replace(',', '.');
+    else if (d < 3 ? /^[1-9]\d{0,2}(\.\d{3})+$/.test(t) : /^[1-9]\d{0,2}(\.\d{3}){2,}$/.test(t)) t = t.replace(/\./g, '');
     return /^(\d+\.?\d*|\.\d+)$/.test(t) ? +t : 0;
   }
   const digits = cur => { try { return new Intl.NumberFormat('en', { style: 'currency', currency: cur }).resolvedOptions().maximumFractionDigits; } catch (e) { return 2; } };
-  const toMinor = (x, cur) => { const n = Math.round(num(x) * 10 ** digits(cur)); return Number.isSafeInteger(n) ? n : 0; };
+  const toMinor = (x, cur) => { const n = Math.round(num(x, digits(cur)) * 10 ** digits(cur)); return Number.isSafeInteger(n) ? n : 0; };
 
   const live = S => S.entries.filter(e => !e.void);
   const money = S => live(S).filter(e => !e.goods);
