@@ -20,7 +20,9 @@ const Vault = (() => {
     KEY, canLock: !!globalThis.crypto?.subtle,
     get locked() { return !!key; },
     // null: nothing stored. {enc:1}: needs unlock(). Otherwise the ledger.
-    read() { const t = get(KEY); if (!t) return null; try { return JSON.parse(t); } catch (e) { return null; } },
+    // {bad:1}: something is stored but it can't be read, so it must not be overwritten.
+    read() { const t = get(KEY); if (!t) return null; try { return JSON.parse(t) || { bad: 1 }; } catch (e) { return { bad: 1 }; } },
+    raw: () => get(KEY) || '',
     async unlock(pw) { const box = this.read(), s = U(box.salt), k = await derive(pw, s), x = await open(box, k); key = k; salt = s; return x; },
     // Saves run one after another, so an older state never lands on top of a newer one.
     save(state) {

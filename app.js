@@ -8,7 +8,7 @@ const ZONE = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZ
 const FRAMED = (() => { try { return self !== top; } catch (e) { return true; } })();
 
 let lang = LANGS.some(l => l.code === pref.get('lang')) ? pref.get('lang') : LANGS.find(l => l.code === (navigator.language || '').slice(0, 2))?.code || 'ar';
-let S = null, broken = false, tab = 'box', shown = 60;
+let S = null, broken = false, damaged = false, tab = 'box', shown = 60;
 let hide = pref.get('hide') === '1', filt = { k: '', month: '', q: '' }, famQ = '', span = { p: 'thisMonth', from: '', to: '' };
 
 /* ---------- نصوص وأرقام ---------- */
@@ -283,10 +283,10 @@ const SUBMIT = {
     const f = $('#file').files[0]; if (!f) return fail(t('badFile')); const text = await f.text(); let x;
     try { const box = JSON.parse(text); if (box?.enc && !$('#pw').value) return fail(t('pwWrong')); try { x = await Vault.unpack(text, $('#pw').value); } catch (e) { return fail(t('pwWrong')); } } catch (e) { return fail(t('badFile')); }
     const c = Core.clean(x); if (!c) return fail(t('badFile')); if (!sure(`${t('restoreWarn')} ${c.entries.length}`)) return;
-    c.since = -1; S = c; tab = 'box'; commit();
+    c.since = -1; S = c; damaged = false; tab = 'box'; commit();
   },
   async lock() { if (Vault.locked) await Vault.setPassword(''); else { const p = pwPair(); if (!p) return fail(t('pwShort')); await Vault.setPassword(p); } commit(); },
-  wipe() { Vault.wipe(); sample(); closeDlg(); go('box'); }
+  wipe() { Vault.wipe(); damaged = false; sample(); closeDlg(); go('box'); }
 };
 
 /* ---------- الأحداث ---------- */
@@ -296,6 +296,7 @@ const ACT = {
   filt(k) { filt.k = k; shown = 60; draw(); }, hide() { hide = !hide; pref.set('hide', hide ? '1' : '0'); draw(); }, span(p) { span = { p }; draw(); },
   aidto(id) { openDlg('form', 'aid'); const b = document.getElementById('b-' + id); if (b) { b.checked = true; b.closest('.pick').scrollTop = b.closest('label').offsetTop - b.closest('.pick').offsetTop; } },
   void(id) { const e = S.entries.find(e => e.id === id); e.void = e.void ? '' : new Date().toISOString(); commit(); },
+  async rawcopy() { if (await saveFile(`amanah-damaged-${today()}.json`, Vault.raw(), 'application/json') === false) toast(t('failed')); },
   copyrec: id => copy(receipt(S.entries.find(e => e.id === id))), copyrep: () => copy(Report.text(...repArgs())),
   async img() { const b = await Report.image(...repArgs()), r = b && await saveFile(`report-${range().join('_')}.png`, b); if (r === false || !b) toast(t('failed')); },
   async csv() {
@@ -310,7 +311,7 @@ addEventListener('submit', async ev => { ev.preventDefault(); if (busy) return; 
 addEventListener('input', ev => { const e = ev.target; if (e.id === 'lq') { filt.q = e.value; $('#list').innerHTML = ledgerList(); } else if (e.id === 'fq') { famQ = e.value; $('#list').innerHTML = famList(); } else if ($('#dlg').contains(e)) { const f = $('#dlg form'); if (f?.dataset.ok) { delete f.dataset.ok; fail(''); } sync(); } });
 addEventListener('change', ev => {
   const e = ev.target;
-  if (e.id === 'lang') { lang = e.value; pref.set('lang', lang); if (S?.sample) sample(); if (S) draw(); else gate(); }
+  if (e.id === 'lang') { lang = e.value; pref.set('lang', lang); if (S?.sample) sample(); if (S) draw(); else if (damaged) recover(); else gate(); }
   else if (e.id === 'lm') { filt.month = e.value; draw(); } else if ((e.id === 'rf' || e.id === 'rt') && v('rf') && v('rt')) { span = { p: 'custom', from: v('rf'), to: v('rt') }; draw(); }
 });
 $('#dlg').addEventListener('close', () => { if (!$('#dlg').open) { cur = null; $('#dlg').innerHTML = ''; } });
@@ -320,10 +321,17 @@ let left = 0; document.addEventListener('visibilitychange', () => { if (document
 
 /* ---------- القفل والتشغيل ---------- */
 function gate() { S = null; chrome(); bars(); $('#main').innerHTML = `<form class="gate" id="gate" novalidate><h1>${t('unlock')}</h1><label><span>${t('password')}</span><input id="gp" type="password" autocomplete="current-password" dir="ltr"></label><p class="msg" id="msg" role="alert"></p><button class="btn">${t('unlock')}</button><p class="mut">${t('pwLost')}</p></form>`; $('#gp').focus(); }
-async function unlock() { let x; try { x = Core.clean(await Vault.unlock($('#gp').value)); } catch (e) { return fail(t('pwWrong')); } S = x; go(location.hash.slice(1)); }
+// The stored ledger can't be read: leave it untouched until the user restores a backup or erases it.
+function recover() {
+  S = null; damaged = true; chrome(); bars();
+  $('#main').innerHTML = `<div class="gate" role="alert"><h1>${t('ledger')}</h1><p>${t('badLedger')}</p><button class="btn" data-a="rawcopy">${t('makeBackup')}</button><button class="alt" data-a="restore">${t('restore')}</button><button class="txt hot" data-a="wipe">${t('wipe')}</button></div>`;
+}
+function load(x) { let c = null; try { c = Core.clean(x); } catch (e) {} if (!c) return recover(); damaged = false; S = c; go(location.hash.slice(1)); }
+async function unlock() { let x; try { x = await Vault.unlock($('#gp').value); } catch (e) { return fail(t('pwWrong')); } load(x); }
 function boot(d) {
   const x = Vault.read(); if (x?.enc) return gate();
-  S = Core.clean(x); if (!S) sample(); go(location.hash.slice(1));
+  if (x) load(x); else { damaged = false; sample(); go(location.hash.slice(1)); }
+  if (!S) return;
   if (d?.name && DLG[d.name]) try { openDlg(d.name, d.x); for (const [id, val] of d.vals) { const e = document.getElementById(id); if (e) typeof val === 'boolean' ? e.checked = val : e.value = val; } sync(); } catch (e) { closeDlg(); }
 }
 // Inside Claude, a new version reloads the page: keep what was being typed, but never passwords.
